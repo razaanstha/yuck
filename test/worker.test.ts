@@ -4,11 +4,20 @@ import { createUserApiKey } from "../src/auth.js";
 import { handleRequest } from "../src/worker/index.js";
 import { FakeD1 } from "./helpers/fake-d1.js";
 
-test("GET /v1/models returns Yuck model aliases", async () => {
+test("GET /v1/models returns direct Cloudflare model ids", async () => {
   const response = await handleRequest(new Request("https://api.yuck.dev/v1/models"), env());
   const body: any = await response.json();
   assert.equal(response.status, 200);
-  assert.deepEqual(body.data.map((model) => model.id), ["yuck-auto", "yuck-fast", "yuck-cheap", "yuck-strong"]);
+  assert.deepEqual(body.data.map((model) => model.id), [
+    "kimi-k2.7-code",
+    "glm-4.7-flash",
+    "gpt-oss-120b",
+    "llama-4-scout-17b-16e-instruct",
+    "glm-5.2",
+    "kimi-k2.6",
+    "gemma-4-26b-a4b-it",
+    "nemotron-3-120b-a12b"
+  ]);
 });
 
 test("POST /v1/responses uses mock provider and records metadata only", async () => {
@@ -20,7 +29,7 @@ test("POST /v1/responses uses mock provider and records metadata only", async ()
       authorization: `Bearer ${key.apiKey}`,
       "content-type": "application/json"
     },
-    body: JSON.stringify({ model: "yuck-auto", input: "fix typo" })
+    body: JSON.stringify({ model: "glm-4.7-flash", input: "fix typo" })
   }), testEnv, waitCtx());
 
   const body: any = await response.json();
@@ -40,7 +49,7 @@ test("POST /v1/responses streams Responses events when requested", async () => {
       authorization: `Bearer ${key.apiKey}`,
       "content-type": "application/json"
     },
-    body: JSON.stringify({ model: "yuck-auto", input: "fix typo", stream: true })
+    body: JSON.stringify({ model: "glm-4.7-flash", input: "fix typo", stream: true })
   }), testEnv, waitCtx());
 
   const text = await response.text();
@@ -61,7 +70,7 @@ test("credit exhaustion blocks before provider call", async () => {
       authorization: `Bearer ${key.apiKey}`,
       "content-type": "application/json"
     },
-    body: JSON.stringify({ model: "yuck-auto", input: "fix typo" })
+    body: JSON.stringify({ model: "glm-4.7-flash", input: "fix typo" })
   }), testEnv, waitCtx());
 
   const body: any = await response.json();
@@ -89,7 +98,7 @@ test("provider failure retries compatible fallback and records one usage event",
       authorization: `Bearer ${key.apiKey}`,
       "content-type": "application/json"
     },
-    body: JSON.stringify({ model: "yuck-auto", input: "plan a database migration and refactor auth" })
+    body: JSON.stringify({ model: "glm-5.2", input: "plan a database migration and refactor auth" })
   }), testEnv, waitCtx());
 
   const body: any = await response.json();
@@ -98,10 +107,10 @@ test("provider failure retries compatible fallback and records one usage event",
   assert.equal(body.output[0].content[0].text, "fallback ok");
   assert.equal(calls.length, 2);
   assert.match(calls[0], /glm/);
-  assert.match(calls[1], /llama/);
+  assert.match(calls[1], /glm-4\.7-flash/);
   assert.equal(testEnv.DB.usageRecords.length, 1);
   assert.match(testEnv.DB.usageRecords[0].route_reason, /^provider_fallback_/);
-  assert.match(testEnv.DB.usageRecords[0].provider_model, /llama/);
+  assert.match(testEnv.DB.usageRecords[0].provider_model, /glm-4\.7-flash/);
 });
 
 test("device auth exchanges approved code for Yuck API key in dev mode", async () => {

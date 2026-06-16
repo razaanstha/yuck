@@ -20,6 +20,7 @@ export function classifyRequest(body) {
   const approxTokens = estimateTokens(text);
   const effort = body?.reasoning?.effort ?? body?.reasoning_effort ?? "medium";
 
+  if (body?.model && MODEL_ALIASES[body.model]) return { tier: body.model, reason: `explicit_${body.model}`, approxTokens };
   if (body?.model === "yuck-strong") return { tier: "strong", reason: "explicit_strong", approxTokens };
   if (body?.model === "yuck-fast") return { tier: "fast", reason: "explicit_fast", approxTokens };
   if (body?.model === "yuck-cheap") return { tier: "cheap", reason: "explicit_cheap", approxTokens };
@@ -34,14 +35,14 @@ export function routeRequest(body: any, options: any = {}) {
   const classification = classifyRequest(body);
   const health = options.health ?? {};
   const primary = PROVIDER_MODELS[classification.tier] ?? PROVIDER_MODELS.cheap;
-  const fallbackTier = classification.tier === "strong" ? "fast" : "cheap";
+  const fallbackTier = fallbackTierFor(classification.tier);
   const fallback = PROVIDER_MODELS[fallbackTier];
   const degraded = health[primary.model]?.status === "down";
   const selected = degraded ? fallback : primary;
   const estimatedCostCents = estimateCostCents(classification.approxTokens, body?.max_output_tokens ?? 1024, selected);
 
   return {
-    alias: body?.model && MODEL_ALIASES[body.model] ? body.model : "yuck-auto",
+    alias: body?.model && MODEL_ALIASES[body.model] ? body.model : classification.tier,
     tier: degraded ? fallbackTier : classification.tier,
     provider: selected.provider,
     providerModel: selected.model,
@@ -53,6 +54,14 @@ export function routeRequest(body: any, options: any = {}) {
     estimatedCostCents,
     timeoutMs: selected.timeoutMs
   };
+}
+
+function fallbackTierFor(tier) {
+  if (tier === "glm-4.7-flash") return "gemma-4-26b-a4b-it";
+  if (tier === "gemma-4-26b-a4b-it") return "glm-4.7-flash";
+  if (tier === "fast") return "gemma-4-26b-a4b-it";
+  if (tier === "cheap") return "glm-4.7-flash";
+  return "glm-4.7-flash";
 }
 
 export function fallbackRoute(body: any, route: any, errorCode = "provider_error") {

@@ -68,7 +68,15 @@ yuck update --version v0.1.0
 ## API
 
 - `POST /v1/responses` accepts OpenAI Responses-shaped requests from Codex.
-- `GET /v1/models` returns `yuck-auto`, `yuck-fast`, `yuck-cheap`, `yuck-strong`.
+- `GET /v1/models` returns direct Cloudflare coding model IDs:
+  - `kimi-k2.7-code`
+  - `glm-4.7-flash`
+  - `gpt-oss-120b`
+  - `llama-4-scout-17b-16e-instruct`
+  - `glm-5.2`
+  - `kimi-k2.6`
+  - `gemma-4-26b-a4b-it`
+  - `nemotron-3-120b-a12b`
 - `GET /v1/yuck/usage` returns credits, spend, request count, and failure rate.
 - `POST /v1/yuck/auth/device` starts CLI browser login.
 - `POST /v1/yuck/auth/token` exchanges approved device code for Yuck API key.
