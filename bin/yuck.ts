@@ -25,6 +25,7 @@ async function main(argv: string[]) {
   if (command === "codex") return codex(argv);
   if (command === "request") return request(argv);
   if (command === "update") return update(argv);
+  if (command === "env") return printEnv();
   if (command === "version" || command === "--version" || command === "-v") return emit({ version: CLI_VERSION });
   throw cliError("unknown_command", `Unknown command: ${command}`);
 }
@@ -53,6 +54,7 @@ async function login(argv: string[]) {
     });
     if (!token.error) {
       saveConfig({ apiBaseUrl, apiKey: token.access_token });
+      writeEnvFile(token.access_token);
       emit({ status: "authenticated", api_base_url: apiBaseUrl, api_key_prefix: token.api_key_prefix });
       return;
     }
@@ -68,6 +70,8 @@ async function codex(argv: string[]) {
   const apiBaseUrl = consumeValue(argv, "--api-base-url") ?? DEFAULT_API_BASE_URL;
   const profilePath = join(codexHome(), "yuck.config.toml");
   const toml = CODEX_PROVIDER_TOML.replace(`${DEFAULT_API_BASE_URL}/v1`, `${apiBaseUrl.replace(/\/$/, "")}/v1`);
+  const cfg = config();
+  if (cfg.apiKey) writeEnvFile(String(cfg.apiKey));
 
   mkdirSync(dirname(profilePath), { recursive: true });
 
@@ -77,7 +81,7 @@ async function codex(argv: string[]) {
     const after = upsertManagedBlock(before, toml);
     writeFileSync(`${configPath}.bak-yuck-${Date.now()}`, before);
     writeFileSync(configPath, after);
-    emit({ status: "configured", mode: "global", path: configPath });
+    emit({ status: "configured", mode: "global", path: configPath, env_file: envFilePath(), next: "Run: source ~/.yuck/env && codex" });
     return;
   }
 
@@ -86,7 +90,8 @@ async function codex(argv: string[]) {
     status: "configured",
     mode: "profile",
     path: profilePath,
-    next: "Run Codex with: codex -p yuck"
+    env_file: envFilePath(),
+    next: "Run: source ~/.yuck/env && codex -p yuck"
   });
 }
 
@@ -115,6 +120,13 @@ async function status() {
   }
 
   emit(result);
+}
+
+function printEnv() {
+  const apiKey = process.env.YUCK_API_KEY ?? config().apiKey;
+  if (!apiKey) throw cliError("missing_api_key", "Run yuck login first.");
+  if (jsonMode) emit({ env_key: "YUCK_API_KEY", present: true });
+  else console.log(`export YUCK_API_KEY=${shellQuote(String(apiKey))}`);
 }
 
 async function request(argv: string[]) {
@@ -164,6 +176,7 @@ Usage:
   yuck codex setup [--api-base-url URL] [--global]
   yuck status
   yuck update [--version latest]
+  yuck env
   yuck version
   yuck --json doctor
   yuck request get /v1/models
@@ -172,7 +185,7 @@ Auth:
   Uses YUCK_API_KEY first, then ~/.yuck/config.json.
 
 Codex:
-  Default setup writes ~/.codex/yuck.config.toml. Run Codex with: codex -p yuck
+  Default setup writes ~/.codex/yuck.config.toml. Run Codex with: source ~/.yuck/env && codex -p yuck
   Use --global to merge managed Yuck provider block into ~/.codex/config.toml.
 `;
   if (jsonMode) emit({ help: text });
@@ -215,6 +228,16 @@ function saveConfig(next: Record<string, unknown>) {
   writeFileSync(path, `${JSON.stringify({ ...config(), ...next }, null, 2)}\n`, { mode: 0o600 });
 }
 
+function envFilePath() {
+  return join(homedir(), ".yuck", "env");
+}
+
+function writeEnvFile(apiKey: string) {
+  const path = envFilePath();
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `export YUCK_API_KEY=${shellQuote(apiKey)}\n`, { mode: 0o600 });
+}
+
 function codexHome() {
   return process.env.CODEX_HOME ?? join(homedir(), ".codex");
 }
@@ -229,7 +252,11 @@ function readCodexInfo() {
     profile_configured: profile.includes("[model_providers.yuck]"),
     global_path: globalPath,
     global_configured: globalConfig.includes("[model_providers.yuck]"),
-    model_provider: profile.includes('model_provider = "yuck"') || globalConfig.includes('model_provider = "yuck"') ? "yuck" : null
+    model_provider: profile.includes('model_provider = "yuck"') || globalConfig.includes('model_provider = "yuck"') ? "yuck" : null,
+    env_key: "YUCK_API_KEY",
+    env_key_present: Boolean(process.env.YUCK_API_KEY),
+    env_file_path: envFilePath(),
+    env_file_present: existsSync(envFilePath())
   };
 }
 
@@ -315,4 +342,8 @@ function sleep(ms: number) {
 
 function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function shellQuote(value: string) {
+  return `'${value.replace(/'/g, "'\\''")}'`;
 }

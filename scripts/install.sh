@@ -4,7 +4,7 @@ set -eu
 INSTALL_DIR="${YUCK_INSTALL_DIR:-$HOME/.local/bin}"
 INSTALL_NAME="${YUCK_INSTALL_NAME:-yuck}"
 VERSION="${YUCK_VERSION:-latest}"
-BASE_URL="${YUCK_INSTALL_BASE:-https://github.com/yuck-sh/yuck/releases/${VERSION}/download}"
+BASE_URL="${YUCK_INSTALL_BASE:-https://yuck-api.pandaz.workers.dev/releases/$VERSION}"
 ARTIFACT_URL="${YUCK_ARTIFACT_URL:-$BASE_URL/yuck.mjs}"
 TMP_FILE="${TMPDIR:-/tmp}/yuck-install-$$"
 

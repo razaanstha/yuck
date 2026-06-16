@@ -31,6 +31,27 @@ test("POST /v1/responses uses mock provider and records metadata only", async ()
   assert.equal("prompt" in testEnv.DB.usageRecords[0], false);
 });
 
+test("POST /v1/responses streams Responses events when requested", async () => {
+  const testEnv = env();
+  const key = await createUserApiKey(testEnv, "stream@yuck.local");
+  const response = await handleRequest(new Request("https://api.yuck.dev/v1/responses", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${key.apiKey}`,
+      "content-type": "application/json"
+    },
+    body: JSON.stringify({ model: "yuck-auto", input: "fix typo", stream: true })
+  }), testEnv, waitCtx());
+
+  const text = await response.text();
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type") ?? "", /^text\/event-stream/);
+  assert.match(text, /event: response\.output_text\.delta/);
+  assert.match(text, /event: response\.completed/);
+  assert.match(text, /data: \[DONE\]/);
+  assert.equal(testEnv.DB.usageRecords.length, 1);
+});
+
 test("credit exhaustion blocks before provider call", async () => {
   const testEnv = env({ DEFAULT_CREDITS_CENTS: 0 });
   const key = await createUserApiKey(testEnv, "empty@yuck.local");
@@ -47,6 +68,40 @@ test("credit exhaustion blocks before provider call", async () => {
   assert.equal(response.status, 402);
   assert.equal(body.error.code, "insufficient_credits");
   assert.equal(testEnv.DB.usageRecords.length, 0);
+});
+
+test("provider failure retries compatible fallback and records one usage event", async () => {
+  const calls: string[] = [];
+  const testEnv = env({
+    MOCK_PROVIDER: "false",
+    AI: {
+      async run(model) {
+        calls.push(model);
+        if (model.includes("mistral")) throw new Error("provider timeout");
+        return { response: "fallback ok" };
+      }
+    }
+  });
+  const key = await createUserApiKey(testEnv, "fallback@yuck.local");
+  const response = await handleRequest(new Request("https://api.yuck.dev/v1/responses", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${key.apiKey}`,
+      "content-type": "application/json"
+    },
+    body: JSON.stringify({ model: "yuck-auto", input: "plan a database migration and refactor auth" })
+  }), testEnv, waitCtx());
+
+  const body: any = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("x-yuck-fallback"), "true");
+  assert.equal(body.output[0].content[0].text, "fallback ok");
+  assert.equal(calls.length, 2);
+  assert.match(calls[0], /mistral/);
+  assert.match(calls[1], /llama/);
+  assert.equal(testEnv.DB.usageRecords.length, 1);
+  assert.match(testEnv.DB.usageRecords[0].route_reason, /^provider_fallback_/);
+  assert.match(testEnv.DB.usageRecords[0].provider_model, /llama/);
 });
 
 test("device auth exchanges approved code for Yuck API key in dev mode", async () => {

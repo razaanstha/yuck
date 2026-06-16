@@ -1,9 +1,8 @@
 import { authenticate, createUserApiKey } from "../auth.js";
 import { randomId, requestFingerprint, sha256Hex } from "../crypto.js";
 import { getCreditBalanceCents, refundCredits, reserveCredits } from "../ledger.js";
-import { listModels } from "../router.js";
 import { callProvider, ProviderError } from "../responses.js";
-import { routeRequest } from "../router.js";
+import { fallbackRoute, listModels, routeRequest } from "../router.js";
 import { installScript } from "./install.js";
 export { RateLimitAndCredits } from "./rate-limit-and-credits.js";
 
@@ -113,16 +112,20 @@ async function handleResponses(request, env, ctx, auth) {
   }
 
   try {
-    const response = await callProvider(body, route, env);
-    const record = usageRecord(auth, requestId, requestHash, route, response, "completed", Date.now() - startedAt);
+    const result = await callProviderWithFallback(body, route, env);
+    if (result.route.estimatedCostCents < route.estimatedCostCents) {
+      await refundCredits(env.DB, auth.userId, auth.projectId, requestId, route.estimatedCostCents - result.route.estimatedCostCents);
+    }
+    const record = usageRecord(auth, requestId, requestHash, result.route, result.response, "completed", Date.now() - startedAt);
     enqueueUsage(env, ctx, record);
-    return Response.json(response, {
-      headers: {
-        "x-yuck-request-id": requestId,
-        "x-yuck-provider-model": route.providerModel,
-        "x-yuck-route-reason": route.reason
-      }
-    });
+    const headers = {
+      "x-yuck-request-id": requestId,
+      "x-yuck-provider-model": result.route.providerModel,
+      "x-yuck-route-reason": result.route.reason,
+      "x-yuck-fallback": result.fallbackUsed ? "true" : "false"
+    };
+    if (body.stream === true) return streamResponse(result.response, headers);
+    return Response.json(result.response, { headers });
   } catch (error) {
     await refundCredits(env.DB, auth.userId, auth.projectId, requestId, route.estimatedCostCents);
     const status = error instanceof ProviderError ? error.status : 502;
@@ -130,6 +133,17 @@ async function handleResponses(request, env, ctx, auth) {
     const record = usageRecord(auth, requestId, requestHash, route, null, "failed", Date.now() - startedAt, code);
     enqueueUsage(env, ctx, record);
     return jsonError(code, "Provider request failed.", status);
+  }
+}
+
+async function callProviderWithFallback(body, route, env) {
+  try {
+    return { response: await callProvider(body, route, env), route, fallbackUsed: false };
+  } catch (error) {
+    const code = error instanceof ProviderError ? error.code : "provider_error";
+    const nextRoute = fallbackRoute(body, route, code);
+    if (!nextRoute) throw error;
+    return { response: await callProvider(body, nextRoute, env), route: nextRoute, fallbackUsed: true };
   }
 }
 
@@ -277,6 +291,37 @@ function usageRecord(auth, requestId, requestHash, route, response, status, late
     latencyMs,
     errorCode
   };
+}
+
+function streamResponse(response, headers) {
+  const text = response.output?.[0]?.content?.[0]?.text ?? "";
+  const item = response.output?.[0] ?? {
+    id: randomId("msg"),
+    type: "message",
+    status: "completed",
+    role: "assistant",
+    content: []
+  };
+  const part = item.content?.[0] ?? { type: "output_text", text, annotations: [] };
+  const events = [
+    ["response.created", { type: "response.created", response: { ...response, status: "in_progress", output: [] } }],
+    ["response.in_progress", { type: "response.in_progress", response: { ...response, status: "in_progress", output: [] } }],
+    ["response.output_item.added", { type: "response.output_item.added", output_index: 0, item: { ...item, content: [] } }],
+    ["response.content_part.added", { type: "response.content_part.added", item_id: item.id, output_index: 0, content_index: 0, part: { ...part, text: "" } }],
+    ["response.output_text.delta", { type: "response.output_text.delta", item_id: item.id, output_index: 0, content_index: 0, delta: text }],
+    ["response.output_text.done", { type: "response.output_text.done", item_id: item.id, output_index: 0, content_index: 0, text }],
+    ["response.content_part.done", { type: "response.content_part.done", item_id: item.id, output_index: 0, content_index: 0, part }],
+    ["response.output_item.done", { type: "response.output_item.done", output_index: 0, item }],
+    ["response.completed", { type: "response.completed", response }]
+  ];
+  const body = `${events.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join("")}data: [DONE]\n\n`;
+  return new Response(body, {
+    headers: {
+      ...headers,
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "no-cache"
+    }
+  });
 }
 
 async function recordUsage(db, record) {

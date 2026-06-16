@@ -28,20 +28,31 @@ npm run build:cli
 ```bash
 yuck login
 yuck codex setup
+source ~/.yuck/env
+codex -p yuck
 yuck status
+yuck env
 yuck update
 yuck version
 yuck --json doctor
 yuck request get /v1/models
 ```
 
-`yuck login` opens browser device auth and stores `YUCK_API_KEY` in `~/.yuck/config.json`.
+`yuck login` opens browser device auth, stores the key in `~/.yuck/config.json`, and writes `~/.yuck/env` for shells that launch Codex.
 
 Default API base URL is currently `https://yuck-api.pandaz.workers.dev`.
 
 `yuck codex setup` writes `~/.codex/yuck.config.toml`, then Codex can run with:
 
 ```bash
+source ~/.yuck/env
+codex -p yuck
+```
+
+Or use:
+
+```bash
+eval "$(yuck env)"
 codex -p yuck
 ```
 

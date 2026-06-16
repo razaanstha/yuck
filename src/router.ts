@@ -45,11 +45,27 @@ export function routeRequest(body: any, options: any = {}) {
     tier: degraded ? fallbackTier : classification.tier,
     provider: selected.provider,
     providerModel: selected.model,
+    fallbackTier,
+    fallbackProvider: fallback.provider,
     fallbackProviderModel: fallback.model,
     reason: degraded ? `fallback_${classification.reason}` : classification.reason,
     approxInputTokens: classification.approxTokens,
     estimatedCostCents,
     timeoutMs: selected.timeoutMs
+  };
+}
+
+export function fallbackRoute(body: any, route: any, errorCode = "provider_error") {
+  if (!route.fallbackProviderModel || route.fallbackProviderModel === route.providerModel) return null;
+  const fallback = PROVIDER_MODELS[route.fallbackTier] ?? PROVIDER_MODELS.cheap;
+  return {
+    ...route,
+    tier: route.fallbackTier,
+    provider: route.fallbackProvider,
+    providerModel: route.fallbackProviderModel,
+    reason: `provider_fallback_${errorCode}_${route.reason}`,
+    estimatedCostCents: estimateCostCents(route.approxInputTokens, body?.max_output_tokens ?? 1024, fallback),
+    timeoutMs: fallback.timeoutMs
   };
 }
 
