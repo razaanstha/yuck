@@ -4,13 +4,19 @@ Yuck is smart middle layer for AI coding assistants. V1 targets Codex: Codex kee
 
 ## Commands
 
-Install CLI after publishing release artifacts:
+Install CLI from deployed Cloudflare backend:
 
 ```bash
-curl -fsSL https://github.com/yuck-sh/yuck/releases/latest/download/install.sh | sh
+curl -fsSL https://yuck-api.pandaz.workers.dev/install.sh | sh
 ```
 
-The release must include `yuck.mjs` and `install.sh`. The included GitHub Actions release workflow builds and uploads both when pushing a `v*` tag.
+Install a pinned CLI version from deployed Cloudflare backend:
+
+```bash
+YUCK_VERSION=v0.1.0 curl -fsSL https://yuck-api.pandaz.workers.dev/install.sh | sh
+```
+
+The Worker serves `/install.sh` and CLI artifacts from `/releases/:version/yuck.mjs`. Publish artifacts into `ROUTE_CACHE` at `releases/latest/yuck.mjs` and `releases/vX.Y.Z/yuck.mjs`.
 
 Build local install artifact:
 
@@ -41,7 +47,7 @@ codex -p yuck
 
 Use `yuck codex setup --global` to merge a managed Yuck block into `~/.codex/config.toml`.
 
-`yuck update` replaces the installed CLI with the latest release artifact:
+`yuck update` replaces the installed CLI with the latest Cloudflare-hosted release artifact:
 
 ```bash
 yuck update
@@ -65,10 +71,10 @@ Yuck stores metadata only by default: token counts, cost, latency, model, status
 Bindings in `wrangler.jsonc`:
 
 - `DB`: D1 for users, API keys, credits, usage, route policies, device sessions.
-- `ROUTE_CACHE`: KV for route config and model health snapshots.
+- `ROUTE_CACHE`: KV for route config, model health snapshots, and CLI release artifacts.
 - `LIMITER`: Durable Object for per-user rate limiting.
-- `TELEMETRY_QUEUE`: async usage writes.
-- `HEALTH_QUEUE`: async provider health probes.
+
+Queues are optional in V1. If `TELEMETRY_QUEUE` is bound later, usage writes go through Queue. Without it, Worker records usage with `waitUntil`.
 
 Apply local migration:
 

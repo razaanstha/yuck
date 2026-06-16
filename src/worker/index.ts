@@ -4,6 +4,7 @@ import { getCreditBalanceCents, refundCredits, reserveCredits } from "../ledger.
 import { listModels } from "../router.js";
 import { callProvider, ProviderError } from "../responses.js";
 import { routeRequest } from "../router.js";
+import { installScript } from "./install.js";
 export { RateLimitAndCredits } from "./rate-limit-and-credits.js";
 
 export default {
@@ -28,6 +29,28 @@ export default {
 
 export async function handleRequest(request: Request, env: any, ctx: any = { waitUntil() {} }) {
   const url = new URL(request.url);
+
+  if (request.method === "GET" && url.pathname === "/install.sh") {
+    return new Response(installScript(url.origin), {
+      headers: {
+        "content-type": "text/x-shellscript; charset=utf-8",
+        "cache-control": "public, max-age=300"
+      }
+    });
+  }
+
+  if (request.method === "GET" && url.pathname.match(/^\/releases\/[^/]+\/yuck\.mjs$/)) {
+    const version = url.pathname.split("/")[2];
+    const key = version === "latest" ? "releases/latest/yuck.mjs" : `releases/${version}/yuck.mjs`;
+    const artifact = await env.ROUTE_CACHE?.get(key);
+    if (!artifact) return jsonError("artifact_not_found", "Yuck CLI artifact not found.", 404);
+    return new Response(artifact, {
+      headers: {
+        "content-type": "application/javascript; charset=utf-8",
+        "cache-control": version === "latest" ? "public, max-age=300" : "public, max-age=31536000, immutable"
+      }
+    });
+  }
 
   if (request.method === "GET" && url.pathname === "/v1/models") {
     return Response.json({ object: "list", data: listModels() });

@@ -8,7 +8,7 @@ import { CODEX_PROVIDER_TOML } from "../src/config.js";
 
 const CLI_VERSION = "0.1.0";
 const DEFAULT_API_BASE_URL = "https://yuck-api.pandaz.workers.dev";
-const DEFAULT_RELEASE_BASE_URL = "https://github.com/yuck-sh/yuck/releases";
+const DEFAULT_RELEASE_BASE_URL = `${DEFAULT_API_BASE_URL}/releases`;
 const args = process.argv.slice(2);
 const jsonMode = consumeFlag(args, "--json");
 
@@ -187,8 +187,7 @@ function defaultInstallPath(installDir: string | null) {
 }
 
 function releaseArtifactUrl(version: string) {
-  if (version === "latest") return `${DEFAULT_RELEASE_BASE_URL}/latest/download/yuck.mjs`;
-  return `${DEFAULT_RELEASE_BASE_URL}/download/${version}/yuck.mjs`;
+  return `${DEFAULT_RELEASE_BASE_URL}/${version}/yuck.mjs`;
 }
 
 async function downloadArtifact(url: string) {
