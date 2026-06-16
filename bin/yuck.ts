@@ -1,11 +1,14 @@
 #!/usr/bin/env -S node --import tsx
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { CODEX_PROVIDER_TOML } from "../src/config.js";
 
-const DEFAULT_API_BASE_URL = "https://api.yuck.dev";
+const CLI_VERSION = "0.1.0";
+const DEFAULT_API_BASE_URL = "https://yuck-api.pandaz.workers.dev";
+const DEFAULT_RELEASE_BASE_URL = "https://github.com/yuck-sh/yuck/releases";
 const args = process.argv.slice(2);
 const jsonMode = consumeFlag(args, "--json");
 
@@ -21,6 +24,8 @@ async function main(argv: string[]) {
   if (command === "login") return login(argv);
   if (command === "codex") return codex(argv);
   if (command === "request") return request(argv);
+  if (command === "update") return update(argv);
+  if (command === "version" || command === "--version" || command === "-v") return emit({ version: CLI_VERSION });
   throw cliError("unknown_command", `Unknown command: ${command}`);
 }
 
@@ -60,9 +65,9 @@ async function codex(argv: string[]) {
   const subcommand = argv.shift();
   if (subcommand !== "setup") throw cliError("unknown_command", "Use: yuck codex setup");
   const global = consumeFlag(argv, "--global");
-  const apiBaseUrl = consumeValue(argv, "--api-base-url") ?? "https://api.yuck.dev";
+  const apiBaseUrl = consumeValue(argv, "--api-base-url") ?? DEFAULT_API_BASE_URL;
   const profilePath = join(codexHome(), "yuck.config.toml");
-  const toml = CODEX_PROVIDER_TOML.replace("https://api.yuck.dev/v1", `${apiBaseUrl.replace(/\/$/, "")}/v1`);
+  const toml = CODEX_PROVIDER_TOML.replace(`${DEFAULT_API_BASE_URL}/v1`, `${apiBaseUrl.replace(/\/$/, "")}/v1`);
 
   mkdirSync(dirname(profilePath), { recursive: true });
 
@@ -91,7 +96,7 @@ async function status() {
   const apiBaseUrl = cfg.apiBaseUrl ?? DEFAULT_API_BASE_URL;
   const codexInfo = readCodexInfo();
   const result: any = {
-    cli: { config_path: configPath(), api_base_url: apiBaseUrl },
+    cli: { version: CLI_VERSION, config_path: configPath(), api_base_url: apiBaseUrl },
     auth: {
       present: Boolean(apiKey),
       source: process.env.YUCK_API_KEY ? "env" : cfg.apiKey ? "config" : "missing",
@@ -129,6 +134,28 @@ async function request(argv: string[]) {
   emit(result);
 }
 
+async function update(argv: string[]) {
+  const version = consumeValue(argv, "--version") ?? "latest";
+  const installDir = consumeValue(argv, "--install-dir");
+  const installPath = consumeValue(argv, "--install-path") ?? defaultInstallPath(installDir);
+  const artifactUrl = consumeValue(argv, "--artifact-url") ?? releaseArtifactUrl(version);
+  const tmpPath = `${installPath}.tmp-${Date.now()}`;
+  const bytes = await downloadArtifact(artifactUrl);
+
+  mkdirSync(dirname(installPath), { recursive: true });
+  writeFileSync(tmpPath, bytes, { mode: 0o755 });
+  chmodSync(tmpPath, 0o755);
+  renameSync(tmpPath, installPath);
+
+  emit({
+    status: "updated",
+    from_version: CLI_VERSION,
+    requested_version: version,
+    installed_path: installPath,
+    artifact_url: artifactUrl
+  });
+}
+
 function help() {
   const text = `Yuck CLI
 
@@ -136,6 +163,8 @@ Usage:
   yuck login [--api-base-url URL] [--no-open]
   yuck codex setup [--api-base-url URL] [--global]
   yuck status
+  yuck update [--version latest]
+  yuck version
   yuck --json doctor
   yuck request get /v1/models
 
@@ -148,6 +177,27 @@ Codex:
 `;
   if (jsonMode) emit({ help: text });
   else console.log(text);
+}
+
+function defaultInstallPath(installDir: string | null) {
+  if (installDir) return join(installDir, "yuck");
+  const current = process.argv[1] ?? "";
+  if (current.endsWith(".ts")) return join(homedir(), ".local", "bin", "yuck");
+  return current || join(homedir(), ".local", "bin", "yuck");
+}
+
+function releaseArtifactUrl(version: string) {
+  if (version === "latest") return `${DEFAULT_RELEASE_BASE_URL}/latest/download/yuck.mjs`;
+  return `${DEFAULT_RELEASE_BASE_URL}/download/${version}/yuck.mjs`;
+}
+
+async function downloadArtifact(url: string) {
+  if (url.startsWith("file://")) {
+    return readFileSync(fileURLToPath(url));
+  }
+  const response = await fetch(url);
+  if (!response.ok) throw cliError("update_download_failed", `Failed to download update: HTTP ${response.status}`);
+  return Buffer.from(await response.arrayBuffer());
 }
 
 function configPath() {

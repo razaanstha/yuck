@@ -23,11 +23,15 @@ npm run build:cli
 yuck login
 yuck codex setup
 yuck status
+yuck update
+yuck version
 yuck --json doctor
 yuck request get /v1/models
 ```
 
 `yuck login` opens browser device auth and stores `YUCK_API_KEY` in `~/.yuck/config.json`.
+
+Default API base URL is currently `https://yuck-api.pandaz.workers.dev`.
 
 `yuck codex setup` writes `~/.codex/yuck.config.toml`, then Codex can run with:
 
@@ -36,6 +40,13 @@ codex -p yuck
 ```
 
 Use `yuck codex setup --global` to merge a managed Yuck block into `~/.codex/config.toml`.
+
+`yuck update` replaces the installed CLI with the latest release artifact:
+
+```bash
+yuck update
+yuck update --version v0.1.0
+```
 
 ## API
 

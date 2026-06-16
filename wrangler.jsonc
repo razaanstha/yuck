@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "yuck-api",
+  "account_id": "88d558fa7f8db8723c2adba5561bc5c9",
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-06-16",
   "observability": {
@@ -8,23 +9,26 @@
     "head_sampling_rate": 0.1
   },
   "vars": {
-    "ENVIRONMENT": "development",
-    "PUBLIC_BASE_URL": "https://api.yuck.dev",
-    "AUTH_BASE_URL": "https://api.yuck.dev",
+    "ENVIRONMENT": "production",
+    "PUBLIC_BASE_URL": "https://yuck-api.pandaz.workers.dev",
+    "AUTH_BASE_URL": "https://yuck-api.pandaz.workers.dev",
     "AUTH_DEV_MODE": "false",
     "DEFAULT_CREDITS_CENTS": "500"
   },
   "kv_namespaces": [
     {
       "binding": "ROUTE_CACHE",
-      "id": "replace-with-route-cache-kv-id"
+      "id": "44e27750da174964985d4bf4d53fd18c"
     }
   ],
+  "ai": {
+    "binding": "AI"
+  },
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "yuck-db",
-      "database_id": "replace-with-d1-database-id",
+      "database_id": "6f9b15c1-e9ed-4efe-86d9-82683d53c3a4",
       "migrations_dir": "migrations"
     }
   ],
@@ -42,26 +46,5 @@
       "new_sqlite_classes": ["RateLimitAndCredits"]
     }
   ],
-  "queues": {
-    "producers": [
-      {
-        "binding": "TELEMETRY_QUEUE",
-        "queue": "yuck-telemetry"
-      },
-      {
-        "binding": "HEALTH_QUEUE",
-        "queue": "yuck-health-probes"
-      }
-    ],
-    "consumers": [
-      {
-        "queue": "yuck-telemetry",
-        "max_batch_size": 25
-      },
-      {
-        "queue": "yuck-health-probes",
-        "max_batch_size": 10
-      }
-    ]
-  }
+  "workers_dev": true
 }

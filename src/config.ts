@@ -24,26 +24,26 @@ export const MODEL_ALIASES = {
 export const PROVIDER_MODELS = {
   fast: {
     provider: "workers-ai",
-    model: "@cf/meta/llama-3.1-8b-instruct",
-    inputCostPerMTokCents: 2,
-    outputCostPerMTokCents: 8,
-    maxInputTokens: 8192,
+    model: "@cf/meta/llama-3.2-3b-instruct",
+    inputCostPerMTokCents: 6,
+    outputCostPerMTokCents: 34,
+    maxInputTokens: 80000,
     timeoutMs: 20000
   },
   cheap: {
     provider: "workers-ai",
-    model: "@cf/meta/llama-3.1-8b-instruct",
-    inputCostPerMTokCents: 2,
-    outputCostPerMTokCents: 8,
-    maxInputTokens: 8192,
+    model: "@cf/meta/llama-3.2-3b-instruct",
+    inputCostPerMTokCents: 6,
+    outputCostPerMTokCents: 34,
+    maxInputTokens: 80000,
     timeoutMs: 25000
   },
   strong: {
-    provider: "ai-gateway",
-    model: "workersai/@cf/meta/llama-3.1-70b-instruct",
-    inputCostPerMTokCents: 25,
-    outputCostPerMTokCents: 75,
-    maxInputTokens: 32768,
+    provider: "workers-ai",
+    model: "@cf/mistralai/mistral-small-3.1-24b-instruct",
+    inputCostPerMTokCents: 36,
+    outputCostPerMTokCents: 56,
+    maxInputTokens: 128000,
     timeoutMs: 60000
   }
 };
@@ -53,7 +53,7 @@ model = "yuck-auto"
 
 [model_providers.yuck]
 name = "Yuck"
-base_url = "https://api.yuck.dev/v1"
+base_url = "https://yuck-api.pandaz.workers.dev/v1"
 env_key = "YUCK_API_KEY"
 wire_api = "responses"
 requires_openai_auth = false
