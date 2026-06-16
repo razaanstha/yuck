@@ -8,6 +8,7 @@
     "yuck": "./bin/yuck.ts"
   },
   "scripts": {
+    "build:cli": "node scripts/build-cli.mjs",
     "test": "node --import tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
     "doctor": "node --import tsx ./bin/yuck.ts --json doctor",
@@ -22,6 +23,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260616.1",
     "@types/node": "^25.9.3",
+    "esbuild": "^0.28.1",
     "tsx": "^4.22.4",
     "typescript": "^6.0.3"
   }

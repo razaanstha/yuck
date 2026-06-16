@@ -4,6 +4,21 @@ Yuck is smart middle layer for AI coding assistants. V1 targets Codex: Codex kee
 
 ## Commands
 
+Install CLI after publishing release artifacts:
+
+```bash
+curl -fsSL https://github.com/yuck-sh/yuck/releases/latest/download/install.sh | sh
+```
+
+The release must include `yuck.mjs` and `install.sh`. The included GitHub Actions release workflow builds and uploads both when pushing a `v*` tag.
+
+Build local install artifact:
+
+```bash
+npm run build:cli
+./dist/yuck.mjs --json doctor
+```
+
 ```bash
 yuck login
 yuck codex setup
