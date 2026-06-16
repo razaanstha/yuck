@@ -1,0 +1,67 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "yuck-api",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-06-16",
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.1
+  },
+  "vars": {
+    "ENVIRONMENT": "development",
+    "PUBLIC_BASE_URL": "https://api.yuck.dev",
+    "AUTH_BASE_URL": "https://api.yuck.dev",
+    "AUTH_DEV_MODE": "false",
+    "DEFAULT_CREDITS_CENTS": "500"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "ROUTE_CACHE",
+      "id": "replace-with-route-cache-kv-id"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "yuck-db",
+      "database_id": "replace-with-d1-database-id",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "LIMITER",
+        "class_name": "RateLimitAndCredits"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["RateLimitAndCredits"]
+    }
+  ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "TELEMETRY_QUEUE",
+        "queue": "yuck-telemetry"
+      },
+      {
+        "binding": "HEALTH_QUEUE",
+        "queue": "yuck-health-probes"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "yuck-telemetry",
+        "max_batch_size": 25
+      },
+      {
+        "queue": "yuck-health-probes",
+        "max_batch_size": 10
+      }
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "name": "yuck",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Smart model proxy and CLI for lower-cost AI coding assistant usage.",
+  "bin": {
+    "yuck": "./bin/yuck.ts"
+  },
+  "scripts": {
+    "test": "node --import tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "doctor": "node --import tsx ./bin/yuck.ts --json doctor",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "d1:migrate:local": "wrangler d1 migrations apply yuck-db --local",
+    "d1:migrate:remote": "wrangler d1 migrations apply yuck-db --remote"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260616.1",
+    "@types/node": "^25.9.3",
+    "tsx": "^4.22.4",
+    "typescript": "^6.0.3"
+  }
+}
