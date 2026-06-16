@@ -7,13 +7,13 @@ export async function callProvider(body, route, env) {
 
   if (route.provider === "workers-ai" && env.AI) {
     const messages = toMessages(body);
-    const input = route.providerModel.includes("/glm-5.2") ? {
+    const maxTokens = maxProviderTokens(body);
+    const input = route.providerModel.includes("/zai-org/") ? {
       prompt: messages.map((message) => message.content).join("\n\n"),
-      max_tokens: body.max_output_tokens ?? body.max_tokens ?? 1024,
       temperature: body.temperature ?? 0.2
     } : {
       messages,
-      max_tokens: body.max_output_tokens ?? body.max_tokens ?? 1024,
+      max_tokens: maxTokens,
       temperature: body.temperature ?? 0.2
     };
     const result = await env.AI.run(route.providerModel, input);
@@ -38,6 +38,12 @@ export async function callProvider(body, route, env) {
   }
 
   throw new ProviderError("provider_unconfigured", 503, "No Workers AI or AI Gateway binding configured.");
+}
+
+function maxProviderTokens(body) {
+  const requested = Number(body.max_output_tokens ?? body.max_tokens ?? 1024);
+  if (!Number.isFinite(requested) || requested <= 0) return 1024;
+  return Math.max(64, Math.floor(requested));
 }
 
 export function toMessages(body) {
