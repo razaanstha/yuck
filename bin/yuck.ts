@@ -21,6 +21,7 @@ async function main(argv: string[]) {
   const command = argv.shift() ?? "help";
   if (command === "help" || command === "--help" || command === "-h") return help();
   if (command === "doctor" || command === "status") return status();
+  if (command === "models") return models();
   if (command === "login") return login(argv);
   if (command === "codex") return codex(argv);
   if (command === "request") return request(argv);
@@ -65,6 +66,7 @@ async function login(argv: string[]) {
 
 async function codex(argv: string[]) {
   const subcommand = argv.shift();
+  if (subcommand === "models" || subcommand === "list") return models({ codex: true });
   if (subcommand !== "setup") throw cliError("unknown_command", "Use: yuck codex setup");
   const global = consumeFlag(argv, "--global");
   const apiBaseUrl = consumeValue(argv, "--api-base-url") ?? DEFAULT_API_BASE_URL;
@@ -93,8 +95,25 @@ async function codex(argv: string[]) {
     path: profilePath,
     model_profiles: modelProfiles,
     env_file: envFilePath(),
-    next: "Run: source ~/.yuck/env && codex -p yuck-glm-5.2"
+    next: `Run: source ~/.yuck/env && codex -p ${codexProfileName(DEFAULT_MODEL)}`
   });
+}
+
+function models(options: { codex?: boolean } = {}) {
+  const data = Object.values(MODEL_ALIASES).map((model) => ({
+    id: model.id,
+    name: model.name,
+    codex_profile: codexProfileName(model.id),
+    codex_command: `codex -p ${codexProfileName(model.id)}`
+  }));
+  if (jsonMode) return emit({ models: data });
+  if (options.codex) {
+    console.log("Yuck Codex profiles\n");
+    for (const model of data) console.log(`${model.codex_profile.padEnd(44)} ${model.id}`);
+    console.log("\nRun: source ~/.yuck/env && codex -p yuck_glm_5_2");
+    return;
+  }
+  for (const model of data) console.log(`${model.id.padEnd(36)} ${model.name}`);
 }
 
 async function status() {
@@ -176,6 +195,8 @@ function help() {
 Usage:
   yuck login [--api-base-url URL] [--no-open]
   yuck codex setup [--api-base-url URL] [--global]
+  yuck codex models
+  yuck models
   yuck status
   yuck update [--version latest]
   yuck env
@@ -188,7 +209,7 @@ Auth:
 
 Codex:
   Default setup writes ~/.codex/yuck.config.toml. Run Codex with: source ~/.yuck/env && codex -p yuck
-  Per-model profiles are also written, for example: codex -p yuck-glm-5.2
+  Per-model profiles are also written, for example: codex -p yuck_glm_5_2
   Use --global to merge managed Yuck provider block into ~/.codex/config.toml.
 `;
   if (jsonMode) emit({ help: text });
@@ -254,7 +275,7 @@ function codexProviderToml(apiBaseUrl: string, model: string) {
 function writeCodexModelProfiles(apiBaseUrl: string) {
   const written: string[] = [];
   for (const model of Object.keys(MODEL_ALIASES)) {
-    const name = `yuck-${model}`;
+    const name = codexProfileName(model);
     const path = join(codexHome(), `${name}.config.toml`);
     writeFileSync(path, codexProviderToml(apiBaseUrl, model));
     written.push(name);
@@ -267,11 +288,16 @@ function readCodexInfo() {
   const globalPath = join(codexHome(), "config.toml");
   const profile = existsSync(profilePath) ? readFileSync(profilePath, "utf8") : "";
   const globalConfig = existsSync(globalPath) ? readFileSync(globalPath, "utf8") : "";
-  const modelProfiles = Object.keys(MODEL_ALIASES).filter((model) => existsSync(join(codexHome(), `yuck-${model}.config.toml`)));
+  const modelProfiles = Object.keys(MODEL_ALIASES)
+    .filter((model) => existsSync(join(codexHome(), `${codexProfileName(model)}.config.toml`)))
+    .map((model) => ({ model, profile: codexProfileName(model) }));
+  const legacyModelProfiles = Object.keys(MODEL_ALIASES)
+    .filter((model) => existsSync(join(codexHome(), `yuck-${model}.config.toml`)));
   return {
     profile_path: profilePath,
     profile_configured: profile.includes("[model_providers.yuck]"),
     model_profiles: modelProfiles,
+    legacy_model_profiles: legacyModelProfiles,
     global_path: globalPath,
     global_configured: globalConfig.includes("[model_providers.yuck]"),
     model_provider: profile.includes('model_provider = "yuck"') || globalConfig.includes('model_provider = "yuck"') ? "yuck" : null,
@@ -280,6 +306,10 @@ function readCodexInfo() {
     env_file_path: envFilePath(),
     env_file_present: existsSync(envFilePath())
   };
+}
+
+function codexProfileName(model: string) {
+  return `yuck_${model.replace(/[^A-Za-z0-9_]/g, "_")}`;
 }
 
 function upsertManagedBlock(existing: string, toml: string) {
