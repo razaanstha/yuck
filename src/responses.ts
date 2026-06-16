@@ -7,12 +7,17 @@ export async function callProvider(body, route, env) {
 
   if (route.provider === "workers-ai" && env.AI) {
     const messages = toMessages(body);
-    const result = await env.AI.run(route.providerModel, {
+    const input = route.providerModel.includes("/glm-5.2") ? {
+      prompt: messages.map((message) => message.content).join("\n\n"),
+      max_tokens: body.max_output_tokens ?? body.max_tokens ?? 1024,
+      temperature: body.temperature ?? 0.2
+    } : {
       messages,
       max_tokens: body.max_output_tokens ?? body.max_tokens ?? 1024,
       temperature: body.temperature ?? 0.2
-    });
-    const text = result?.response ?? result?.text ?? "";
+    };
+    const result = await env.AI.run(route.providerModel, input);
+    const text = providerText(result);
     return responseEnvelope(text, route);
   }
 
@@ -88,6 +93,18 @@ export function responseEnvelope(text, route) {
       estimated_cost_cents: route.estimatedCostCents
     }
   };
+}
+
+export function providerText(result) {
+  if (typeof result === "string") return result;
+  const direct = result?.response ?? result?.text ?? result?.output_text ?? result?.result?.response ?? result?.result?.text;
+  if (typeof direct === "string" && direct.length > 0) return direct;
+  const choice = result?.choices?.[0];
+  const choiceText = choice?.message?.content ?? choice?.text ?? choice?.delta?.content;
+  if (typeof choiceText === "string") return choiceText;
+  const output = result?.output?.[0]?.content?.[0]?.text ?? result?.result?.output?.[0]?.content?.[0]?.text;
+  if (typeof output === "string") return output;
+  return "";
 }
 
 function mockResponse(_body, route) {

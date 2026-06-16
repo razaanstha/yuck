@@ -40,10 +40,10 @@ export const PROVIDER_MODELS = {
   },
   strong: {
     provider: "workers-ai",
-    model: "@cf/mistralai/mistral-small-3.1-24b-instruct",
-    inputCostPerMTokCents: 36,
-    outputCostPerMTokCents: 56,
-    maxInputTokens: 128000,
+    model: "@cf/zai-org/glm-5.2",
+    inputCostPerMTokCents: 140,
+    outputCostPerMTokCents: 440,
+    maxInputTokens: 262144,
     timeoutMs: 60000
   }
 };

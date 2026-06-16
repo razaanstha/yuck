@@ -77,7 +77,7 @@ test("provider failure retries compatible fallback and records one usage event",
     AI: {
       async run(model) {
         calls.push(model);
-        if (model.includes("mistral")) throw new Error("provider timeout");
+        if (calls.length === 1) throw new Error("provider timeout");
         return { response: "fallback ok" };
       }
     }
@@ -97,7 +97,7 @@ test("provider failure retries compatible fallback and records one usage event",
   assert.equal(response.headers.get("x-yuck-fallback"), "true");
   assert.equal(body.output[0].content[0].text, "fallback ok");
   assert.equal(calls.length, 2);
-  assert.match(calls[0], /mistral/);
+  assert.match(calls[0], /glm/);
   assert.match(calls[1], /llama/);
   assert.equal(testEnv.DB.usageRecords.length, 1);
   assert.match(testEnv.DB.usageRecords[0].route_reason, /^provider_fallback_/);
