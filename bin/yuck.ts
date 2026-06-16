@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CODEX_PROVIDER_TOML } from "../src/config.js";
+import { CODEX_PROVIDER_TOML, DEFAULT_MODEL, MODEL_ALIASES } from "../src/config.js";
 
 const CLI_VERSION = "0.1.0";
 const DEFAULT_API_BASE_URL = "https://yuck-api.pandaz.workers.dev";
@@ -69,7 +69,7 @@ async function codex(argv: string[]) {
   const global = consumeFlag(argv, "--global");
   const apiBaseUrl = consumeValue(argv, "--api-base-url") ?? DEFAULT_API_BASE_URL;
   const profilePath = join(codexHome(), "yuck.config.toml");
-  const toml = CODEX_PROVIDER_TOML.replace(`${DEFAULT_API_BASE_URL}/v1`, `${apiBaseUrl.replace(/\/$/, "")}/v1`);
+  const toml = codexProviderToml(apiBaseUrl, DEFAULT_MODEL);
   const cfg = config();
   if (cfg.apiKey) writeEnvFile(String(cfg.apiKey));
 
@@ -86,12 +86,14 @@ async function codex(argv: string[]) {
   }
 
   writeFileSync(profilePath, toml);
+  const modelProfiles = writeCodexModelProfiles(apiBaseUrl);
   emit({
     status: "configured",
     mode: "profile",
     path: profilePath,
+    model_profiles: modelProfiles,
     env_file: envFilePath(),
-    next: "Run: source ~/.yuck/env && codex -p yuck"
+    next: "Run: source ~/.yuck/env && codex -p yuck-glm-5.2"
   });
 }
 
@@ -186,6 +188,7 @@ Auth:
 
 Codex:
   Default setup writes ~/.codex/yuck.config.toml. Run Codex with: source ~/.yuck/env && codex -p yuck
+  Per-model profiles are also written, for example: codex -p yuck-glm-5.2
   Use --global to merge managed Yuck provider block into ~/.codex/config.toml.
 `;
   if (jsonMode) emit({ help: text });
@@ -242,14 +245,33 @@ function codexHome() {
   return process.env.CODEX_HOME ?? join(homedir(), ".codex");
 }
 
+function codexProviderToml(apiBaseUrl: string, model: string) {
+  return CODEX_PROVIDER_TOML
+    .replace(`${DEFAULT_API_BASE_URL}/v1`, `${apiBaseUrl.replace(/\/$/, "")}/v1`)
+    .replace(`model = "${DEFAULT_MODEL}"`, `model = "${model}"`);
+}
+
+function writeCodexModelProfiles(apiBaseUrl: string) {
+  const written: string[] = [];
+  for (const model of Object.keys(MODEL_ALIASES)) {
+    const name = `yuck-${model}`;
+    const path = join(codexHome(), `${name}.config.toml`);
+    writeFileSync(path, codexProviderToml(apiBaseUrl, model));
+    written.push(name);
+  }
+  return written;
+}
+
 function readCodexInfo() {
   const profilePath = join(codexHome(), "yuck.config.toml");
   const globalPath = join(codexHome(), "config.toml");
   const profile = existsSync(profilePath) ? readFileSync(profilePath, "utf8") : "";
   const globalConfig = existsSync(globalPath) ? readFileSync(globalPath, "utf8") : "";
+  const modelProfiles = Object.keys(MODEL_ALIASES).filter((model) => existsSync(join(codexHome(), `yuck-${model}.config.toml`)));
   return {
     profile_path: profilePath,
     profile_configured: profile.includes("[model_providers.yuck]"),
+    model_profiles: modelProfiles,
     global_path: globalPath,
     global_configured: globalConfig.includes("[model_providers.yuck]"),
     model_provider: profile.includes('model_provider = "yuck"') || globalConfig.includes('model_provider = "yuck"') ? "yuck" : null,

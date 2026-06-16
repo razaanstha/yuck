@@ -49,6 +49,15 @@ source ~/.yuck/env
 codex -p yuck
 ```
 
+It also writes one Codex profile per direct model:
+
+```bash
+codex -p yuck-glm-5.2
+codex -p yuck-kimi-k2.7-code
+codex -p yuck-gpt-oss-120b
+codex -p yuck-gemma-4-26b-a4b-it
+```
+
 Or use:
 
 ```bash
