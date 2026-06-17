@@ -1,5 +1,5 @@
 #!/usr/bin/env -S node --import tsx
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -56,7 +56,8 @@ async function login(argv: string[]) {
     if (!token.error) {
       saveConfig({ apiBaseUrl, apiKey: token.access_token });
       writeEnvFile(token.access_token);
-      emit({ status: "authenticated", api_base_url: apiBaseUrl, api_key_prefix: token.api_key_prefix });
+      const desktopEnv = installDesktopEnv(token.access_token);
+      emit({ status: "authenticated", api_base_url: apiBaseUrl, api_key_prefix: token.api_key_prefix, desktop_env: desktopEnv });
       return;
     }
   }
@@ -73,7 +74,9 @@ async function codex(argv: string[]) {
   const profilePath = join(codexHome(), "yuck.config.toml");
   const toml = codexProviderToml(apiBaseUrl, DEFAULT_MODEL);
   const cfg = config();
-  if (cfg.apiKey) writeEnvFile(String(cfg.apiKey));
+  const apiKey = typeof cfg.apiKey === "string" ? cfg.apiKey : null;
+  const desktopEnv = apiKey ? installDesktopEnv(apiKey) : { supported: process.platform === "darwin", installed: false, reason: "missing_api_key" };
+  if (apiKey) writeEnvFile(apiKey);
 
   mkdirSync(dirname(profilePath), { recursive: true });
 
@@ -83,7 +86,7 @@ async function codex(argv: string[]) {
     const after = upsertManagedBlock(before, toml);
     writeFileSync(`${configPath}.bak-yuck-${Date.now()}`, before);
     writeFileSync(configPath, after);
-    emit({ status: "configured", mode: "global", path: configPath, env_file: envFilePath(), next: "Run: source ~/.yuck/env && codex" });
+    emit({ status: "configured", mode: "global", path: configPath, env_file: envFilePath(), desktop_env: desktopEnv, next: nextCodexStep("codex") });
     return;
   }
 
@@ -95,7 +98,8 @@ async function codex(argv: string[]) {
     path: profilePath,
     model_profiles: modelProfiles,
     env_file: envFilePath(),
-    next: `Run: source ~/.yuck/env && codex -p ${codexProfileName(DEFAULT_MODEL)}`
+    desktop_env: desktopEnv,
+    next: nextCodexStep(`codex -p ${codexProfileName(DEFAULT_MODEL)}`)
   });
 }
 
@@ -110,7 +114,7 @@ function models(options: { codex?: boolean } = {}) {
   if (options.codex) {
     console.log("Yuck Codex profiles\n");
     for (const model of data) console.log(`${model.codex_profile.padEnd(44)} ${model.id}`);
-    console.log("\nRun: source ~/.yuck/env && codex -p yuck_glm_5_2");
+    console.log(`\nRun: ${nextCodexStep("codex -p yuck_glm_5_2")}`);
     return;
   }
   for (const model of data) console.log(`${model.id.padEnd(36)} ${model.name}`);
@@ -304,12 +308,37 @@ function readCodexInfo() {
     env_key: "YUCK_API_KEY",
     env_key_present: Boolean(process.env.YUCK_API_KEY),
     env_file_path: envFilePath(),
-    env_file_present: existsSync(envFilePath())
+    env_file_present: existsSync(envFilePath()),
+    desktop_env: readDesktopEnvInfo()
   };
 }
 
 function codexProfileName(model: string) {
   return `yuck_${model.replace(/[^A-Za-z0-9_]/g, "_")}`;
+}
+
+function installDesktopEnv(apiKey: string) {
+  if (process.platform !== "darwin") return { supported: false, installed: false };
+  const result = spawnSync("launchctl", ["setenv", "YUCK_API_KEY", apiKey], { stdio: "ignore" });
+  return {
+    supported: true,
+    installed: result.status === 0,
+    restart_required: result.status === 0 ? "Restart Codex Desktop to inherit YUCK_API_KEY." : undefined,
+    reason: result.status === 0 ? undefined : "launchctl_setenv_failed"
+  };
+}
+
+function readDesktopEnvInfo() {
+  if (process.platform !== "darwin") return { supported: false, present: false };
+  const result = spawnSync("launchctl", ["getenv", "YUCK_API_KEY"], { encoding: "utf8" });
+  const value = result.status === 0 ? result.stdout.trim() : "";
+  return { supported: true, present: Boolean(value), api_key_prefix: value ? `${value.slice(0, 10)}...` : null };
+}
+
+function nextCodexStep(command: string) {
+  return process.platform === "darwin"
+    ? `Restart Codex Desktop, or run: source ~/.yuck/env && ${command}`
+    : `Run: source ~/.yuck/env && ${command}`;
 }
 
 function upsertManagedBlock(existing: string, toml: string) {
