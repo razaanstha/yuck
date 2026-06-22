@@ -68,6 +68,8 @@ async function login(argv: string[]) {
 async function codex(argv: string[]) {
   const subcommand = argv.shift();
   if (subcommand === "models" || subcommand === "list") return models({ codex: true });
+  if (subcommand === "run") return codexRun(argv);
+  if (subcommand && isKnownModelOrProfile(subcommand)) return codexRun([subcommand, ...argv]);
   if (subcommand !== "setup") throw cliError("unknown_command", "Use: yuck codex setup");
   const global = consumeFlag(argv, "--global");
   const apiBaseUrl = consumeValue(argv, "--api-base-url") ?? DEFAULT_API_BASE_URL;
@@ -108,16 +110,44 @@ function models(options: { codex?: boolean } = {}) {
     id: model.id,
     name: model.name,
     codex_profile: codexProfileName(model.id),
+    command: `yuck codex run ${model.id}`,
     codex_command: `codex -p ${codexProfileName(model.id)}`
   }));
   if (jsonMode) return emit({ models: data });
   if (options.codex) {
     console.log("Yuck Codex profiles\n");
-    for (const model of data) console.log(`${model.codex_profile.padEnd(44)} ${model.id}`);
-    console.log(`\nRun: ${nextCodexStep("codex -p yuck_glm_5_2")}`);
+    for (const model of data) console.log(`${model.id.padEnd(36)} ${model.command}`);
+    console.log("\nRun: yuck codex run glm-5.2");
     return;
   }
   for (const model of data) console.log(`${model.id.padEnd(36)} ${model.name}`);
+}
+
+async function codexRun(argv: string[]) {
+  const cfg = config();
+  const apiKey = process.env.YUCK_API_KEY ?? cfg.apiKey;
+  if (!apiKey) throw cliError("missing_api_key", "Run yuck login first.");
+
+  const modelArg = argv[0] && argv[0] !== "--" && !argv[0].startsWith("-") ? argv.shift() : DEFAULT_MODEL;
+  const profile = resolveCodexProfile(modelArg ?? DEFAULT_MODEL);
+  const separator = argv.indexOf("--");
+  const passthrough = separator === -1 ? argv : argv.slice(separator + 1);
+  const child = spawn("codex", ["-p", profile, ...passthrough], {
+    stdio: "inherit",
+    env: { ...process.env, YUCK_API_KEY: String(apiKey) }
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    child.on("error", reject);
+    child.on("exit", (code, signal) => {
+      if (signal) {
+        process.kill(process.pid, signal);
+        return;
+      }
+      process.exitCode = code ?? 0;
+      resolve();
+    });
+  });
 }
 
 async function status() {
@@ -199,6 +229,8 @@ function help() {
 Usage:
   yuck login [--api-base-url URL] [--no-open]
   yuck codex setup [--api-base-url URL] [--global]
+  yuck codex run [model] [-- CODEx_ARGS...]
+  yuck codex <model> [-- CODEX_ARGS...]
   yuck codex models
   yuck models
   yuck status
@@ -212,7 +244,8 @@ Auth:
   Uses YUCK_API_KEY first, then ~/.yuck/config.json.
 
 Codex:
-  Default setup writes ~/.codex/yuck.config.toml. Run Codex with: source ~/.yuck/env && codex -p yuck
+  Best command: yuck codex run glm-5.2
+  Pass Codex args after --, for example: yuck codex run glm-5.2 -- --sandbox read-only
   Per-model profiles are also written, for example: codex -p yuck_glm_5_2
   Use --global to merge managed Yuck provider block into ~/.codex/config.toml.
 `;
@@ -315,6 +348,26 @@ function readCodexInfo() {
 
 function codexProfileName(model: string) {
   return `yuck_${model.replace(/[^A-Za-z0-9_]/g, "_")}`;
+}
+
+function resolveCodexProfile(value: string) {
+  if (MODEL_ALIASES[value as keyof typeof MODEL_ALIASES]) return codexProfileName(value);
+  if (value.startsWith("yuck_")) return value;
+  const legacyPrefix = "yuck-";
+  if (value.startsWith(legacyPrefix)) {
+    const model = value.slice(legacyPrefix.length);
+    if (MODEL_ALIASES[model as keyof typeof MODEL_ALIASES]) return codexProfileName(model);
+  }
+  throw cliError("unknown_model", `Unknown Yuck model: ${value}`, { models: Object.keys(MODEL_ALIASES) });
+}
+
+function isKnownModelOrProfile(value: string) {
+  try {
+    resolveCodexProfile(value);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function installDesktopEnv(apiKey: string) {
